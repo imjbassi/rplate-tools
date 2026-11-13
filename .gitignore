@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+# secrets and captured state -- never commit these
+reviver.env
+.reviver_token.json
+reviver_status.json
+device.json
+scan.json
+.reviver_dpop_key.pem
+.reviver_cookies.json
