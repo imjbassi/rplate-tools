@@ -1,176 +1,159 @@
-# RPLATE BLE Inspector (read-only)
+# rplate-tools
 
-A small macOS Python tool to discover nearby Bluetooth Low Energy (BLE)
-devices, identify your own Reviver RPLATE, and inspect its advertised
-services and GATT characteristics. It is **read-only**: it enumerates
-structure and reads a few standard, side-effect-free characteristics, and
-it never writes anything.
+A web app and command line for your own Reviver RPLATE digital license plate.
+They do the day-to-day things the Reviver phone app does, from any browser,
+using your own Reviver login.
 
-## What it does / does not do
+- **Home:** what the plate is showing right now, battery, last sync, firmware,
+  registration status, service plan, insurance and the latest alert.
+- **Customize:** switch the background between black and white and pick from
+  the banners Reviver offers your plate, with a live preview before anything
+  is sent. Publishing asks for confirmation first.
+- **Location:** last reported position on a map, plus recent trips with routes
+  (needs a plan with real-time data and a plate that has reported a drive).
+- **Alerts:** your Reviver notifications.
+- **Account:** who is signed in, plate hardware details, and sign out.
 
-- Does: passive advertisement discovery, GATT service/characteristic/
-  descriptor enumeration, logging of UUIDs and supported operations
-  (read/write/notify/indicate), and reads of standard Device Information
-  fields (manufacturer, model, firmware, serial, battery, etc.).
-- Does not: write to any characteristic, pair/bond, attempt authentication,
-  modify firmware, or touch registration/renewal data. There is no code
-  here for any of that.
+It works with any number of plates on the account and needs no IDs. Everything
+is discovered from your login.
 
-## Requirements
+## What it deliberately leaves alone
 
-- macOS with Bluetooth, Python 3.9+.
-- Grant your terminal app Bluetooth permission:
-  System Settings > Privacy & Security > Bluetooth > enable Terminal/iTerm.
-  (Core Bluetooth will otherwise silently return no devices.)
+Reporting a vehicle stolen, registration renewal, payments, plate transfer,
+activation and insurance uploads stay in the official app. They involve the
+DMV, law enforcement or money. The only writes here are display
+personalization (background and banner), and only when Reviver's server says
+your plate allows them. The app checks that permission and that the banner is
+one Reviver offers your plate before sending anything.
 
 ## Install
+
+Python 3.10 or newer.
 
     python3 -m venv .venv && source .venv/bin/activate
     python3 -m pip install -r requirements.txt
 
-## Use
+## The web app
 
-Discover nearby devices (8s scan), save a log:
+    python3 app.py
+
+It opens http://localhost:8787 in your browser. Sign in with your Reviver
+email and password. The password goes straight to Reviver and is not saved.
+The session token stays in this folder and refreshes on its own, so you stay
+signed in until you press Sign out.
+
+**From your phone:** run `python3 app.py --lan` and open the link it prints on
+your phone while it is on the same Wi-Fi. The link carries a one-time passcode.
+Anyone on the network without it gets turned away.
+
+The app runs on your own computer, not on GitHub Pages or any other host.
+Reviver's servers only accept your session from a client that holds your
+signing key, so a hosted page could not sign in for you.
+
+## The command line
+
+The same features without a browser.
+
+    python3 reviver_client.py login            # asks for email and password
+    python3 reviver_client.py summary          # battery, sync, plan, look
+    python3 reviver_client.py notifications
+    python3 reviver_client.py location
+    python3 reviver_client.py trips --days 30
+    python3 reviver_client.py banners --search coffee
+    python3 reviver_client.py image --out plate.png        # what the plate shows now
+    python3 reviver_client.py preview --banner 721 --background white --out preview.png
+    python3 reviver_client.py customize --banner 721 --dry-run
+    python3 reviver_client.py customize --background white   # asks before sending
+    python3 reviver_client.py status                         # raw JSON dump
+    python3 reviver_client.py get /ds/v1/plates/<serial>/service-plan
+    python3 reviver_client.py logout
+
+Use `--serial <serial>` before the command to pick a plate on accounts with
+more than one.
+
+## Files it keeps
+
+All of these are in `.gitignore`. Keep them private.
+
+| File | What it is |
+| --- | --- |
+| `.reviver_dpop_key.pem` | The signing key your session is bound to |
+| `.reviver_token.json` | Access and refresh tokens |
+| `.reviver_cookies.json` | Session cookie |
+| `reviver_status.json` | Output of `status`, holds personal data |
+
+## How it talks to Reviver
+
+The phone app and the rconnect.rplate.com web portal share one backend,
+`pr-api.rplate.com`. Its auth is DPoP (RFC 9449):
+
+- **Login:** `POST /api/v1/token` with HTTP Basic auth, a DPoP proof header and
+  the body `{"clientType":"USER","dpopJwk":<public key>}`.
+- **Every call:** the access token rides in the session cookie, plus a fresh
+  ES256 DPoP proof (`htm`, `htu` without query, `iat`, `jti`, and `ath` = hash
+  of the token) and `X-Requested-With`. There is no Authorization header.
+- **Tokens:** they last about 30 minutes. `POST /api/v1/token/refresh` with a
+  proof bound to the refresh token gets a new one. The client does this on its
+  own.
+
+This client makes its own signing key. It never reads the browser's key.
+
+### Endpoints used
+
+| Feature | Call |
+| --- | --- |
+| Account | `GET /ua/v1/users/current?roles=true&permissions=true` |
+| Plates on the account | `GET /ds/v1/companies/{companyId}/plates?view=rms_web` |
+| Plate state | `GET /ds/v1/plates/{serial}?includeBatteryOrder=true` |
+| Vehicle and registration | `GET /ds/v1/vehicles/{vehicleId}?registrations=true` |
+| Service plan | `GET /ds/v1/plates/{serial}/service-plan` |
+| Current look and permissions | `GET /ds/v1/plates/{serial}/customization` |
+| Banner catalog | `GET /ds/v1/plates/{serial}/banners` |
+| Banner details | `GET /ds/v1/banner/{id}` |
+| Plate image now | `GET /ds/v1/vehicles/{vehicleId}/plate-images/active` |
+| Preview a look | `POST /api/v1/pcs/plates/{serial}/customization/preview` |
+| Publish a look | `POST /ds/v1/plates/{serial}/plate-customization` |
+| Last location | `GET /ds/v1/vehicles/last-locations?companyId=&vehicleId=` |
+| Trips | `GET /rs/v1/reports/trips?vehicleId=&startDate=&endDate=&isPaged=true` |
+| Trip route | `GET /rs/v1/reports/polylines?vehicleIds=&startDate=&endDate=` |
+| Distance | `GET /rs/v1/reports/distance?vehicleIds=&startDate=&endDate=` |
+| Notifications | `GET /ua/v1/users/notifications?formatBody=true` |
+
+Two quirks worth knowing. The preview takes `{"background", "bannerId",
+"logoId"}`, but it always renders the light version, so a black background is
+shown by inverting that image, the same look the plate produces. Publishing
+sends the full customization object back with the changed fields, which is
+what the portal does.
+
+## The web app's own safety
+
+- It listens on 127.0.0.1 only, unless you pass `--lan`.
+- Requests must carry the local host name, which blocks DNS rebinding, and API
+  calls must carry a custom header, which other websites cannot add. In `--lan`
+  mode a passcode cookie is required for everything.
+- Publishing needs an explicit confirmation flag in the request, on top of the
+  confirm dialog.
+- Nothing from Reviver is inserted into the page as HTML.
+
+## Bluetooth inspector
+
+`rplate_inspect.py` is a read-only BLE scanner from the start of this project.
+The plate is bonded to the Reviver app and pins its certificate, so Bluetooth
+turned out to be a dead end for control. That is why the tools above use the
+cloud API. It still works for looking at nearby devices.
 
     python3 rplate_inspect.py scan --json scan.json
-
-Likely-RPLATE rows are flagged. On macOS the "address" is a Core Bluetooth
-UUID, not a MAC. Confirm the plate by proximity: it is usually the
-strongest-RSSI unknown device when you stand next to it.
-
-Inspect that device (connect read-only, enumerate GATT, read safe fields):
-
+    python3 rplate_inspect.py watch --min-rssi -90
     python3 rplate_inspect.py inspect <ADDRESS> --json device.json
 
-Read every readable characteristic of your own device (still no writes):
+On macOS, give your terminal Bluetooth permission in System Settings > Privacy
+& Security > Bluetooth.
 
-    python3 rplate_inspect.py inspect <ADDRESS> --read-all --json device.json
+`capture_extract.py` pulls endpoints out of a HAR capture with passwords and
+tokens redacted. It is what the endpoint map above was first built from.
 
-## Toward an authorized controller -- what you still need
+## Disclaimer
 
-Inspection tells you the *shape* of the interface (which services and
-characteristics exist, and which are readable/writable/notify). It does not
-tell you the *protocol* spoken over the writable characteristics, and it
-does not grant permission to drive the plate. To build a controller that is
-authorized rather than reverse-engineered, you would need:
-
-1. The plate's connection/auth model: whether it uses BLE pairing/bonding
-   (Just Works, Passkey, or out-of-band) and whether an application-layer
-   auth (tokens issued by Reviver's app/cloud, bound to your account) sits
-   on top. Inspection can show whether characteristics require an encrypted
-   link, but not the credentials.
-2. The command protocol/format for any control characteristics: the byte
-   framing, op-codes, and expected responses. This is vendor-proprietary.
-3. Official access. The supported path is Reviver's own developer/fleet
-   program or API, or a direct request to Reviver for documentation or an
-   SDK for your device. That keeps you clear of their terms of service and
-   of the laws that govern a registration device.
-
-What inspection legitimately gives you to start that conversation: the
-device/firmware identifiers, the service and characteristic UUIDs, and the
-advertised capabilities -- all facts about hardware you own, useful when
-asking the vendor for authorized integration details.
-
-## Cloud client (pr-api.rplate.com)
-
-BLE is a dead end for a bonded plate, so the practical way to control your own
-RPLATE is the private cloud backend the Reviver app uses, `pr-api.rplate.com`,
-with your own account. `reviver_client.py` is a **read-only** scaffold for it.
-It authenticates, caches a token, and fetches your account, vehicle, and plate
-state. It makes no write or registration calls.
-
-Reviver publishes no API docs, so you supply the exact paths and payloads once,
-from your own captured traffic. Every spot to edit is marked `# TODO(capture)`.
-
-### 1. Capture the calls (once)
-
-Put your phone's traffic through an HTTPS proxy you run, install its CA on the
-phone, then log in and personalize your plate in the app while recording:
-
-- the **login** request and the field in its response that holds the token,
-- the **read** requests to `pr-api.rplate.com` for your account, vehicles, and
-  plate, with their paths and headers.
-
-Paste those into `ENDPOINTS`, `TOKEN_JSON_PATH`, and `build_login_payload()` in
-`reviver_client.py`. If the capture shows signed headers (x-timestamp, x-nonce,
-x-signature), add them in `_sign()`. Remove the proxy CA from your phone when
-you are done.
-
-### 2. Run it
-
-    python3 -m pip install -r requirements.txt
-    cp reviver.env.example reviver.env      # fill in your email/password
-    set -a; source reviver.env; set +a
-    python3 reviver_client.py login
-    python3 reviver_client.py status
-    python3 reviver_client.py get /vehicles
-
-### Notes
-
-- Credentials are read from the environment, never hard-coded or printed. The
-  cached token file and `reviver.env` are in `.gitignore`.
-- This is an undocumented private API for your own account. It may break
-  Reviver's Terms of Service and can change without notice. Keep it read-only
-  until you are sure what each call does.
-
-### Auto-extract endpoints from a capture
-
-`capture_extract.py` reads a HAR export of your capture and prints the
-`ENDPOINTS`, `TOKEN_JSON_PATH`, and `AUTH_SCHEME` block to paste into
-`reviver_client.py`. Passwords and the token are redacted, and response bodies
-are never printed.
-
-    python3 capture_extract.py reviver.har
-    python3 capture_extract.py reviver.har --out captured_endpoints.py
-
-Export the HAR from mitmproxy, Proxyman, or Charles. If the app pins its
-certificate, the capture holds no Reviver requests and the tool says so.
-
-## What the capture revealed (pr-api.rplate.com)
-
-The web portal (rconnect.rplate.com) and the mobile app share one backend,
-`pr-api.rplate.com`, a plain REST API. Auth is DPoP (RFC 9449): the access
-token is an ES256 JWT bound to a key via its `cnf.jkt` claim, so every request
-carries a signed `DPoP` proof. A copied token alone will not authenticate.
-
-Read endpoints seen for a consumer account (IDs: company <YOUR_COMPANY_ID>, serial
-<YOUR_SERIAL>, vehicle <YOUR_VEHICLE_ID>):
-
-- `POST /api/v1/token` and `/api/v1/token/refresh` -- DPoP login / refresh
-- `GET  /ua/v1/users/current?roles=true&permissions=true`
-- `GET  /ua/v1/companies/{companyId}`
-- `GET  /ds/v1/companies/{companyId}/plates?view=rms_web`
-- `GET  /ds/v1/plates/{serial}?includeBatteryOrder=true`
-- `GET  /ds/v1/plates/{serial}/features`
-- `GET  /ds/v1/plates/{serial}/customization`  (the display; writes would PUT here)
-- `GET  /ds/v1/vehicles/{vehicleId}?registrations=true`
-- `GET  /ds/v1/vehicles/{vehicleId}/registration-details`
-
-`reviver_client.py` generates its own DPoP key and signs every request. It is
-read-only. The one unknown is the exact login body for `/api/v1/token`, marked
-`TODO(capture)`. Grab it from the web portal with Chrome DevTools open to the
-Network tab while you sign in; there is no certificate pinning in a browser.
-
-### Change the plate background (the one write command)
-
-`customize` changes only the plate background, dark or light, and never touches
-registration, stolen status, or transfer. It reads the current customization,
-shows the change, and asks before sending. The write is
-`POST /ds/v1/plates/<serial>/plate-customization`.
-
-    python3 reviver_client.py customize --background white --dry-run   # preview only
-    python3 reviver_client.py customize --background white             # asks, then writes
-    python3 reviver_client.py customize --background black             # back to dark
-
-For this plate only the background is editable; banner, logo, and font are
-locked by its plan or state, and the command refuses if the backend marks the
-background non-customizable.
-
-### Tokens expire (~30 min); refresh instead of re-login
-
-The access token lives about 30 minutes. If a read or write returns 401, run:
-
-    python3 reviver_client.py refresh
-
-That uses the saved refresh token to get a fresh access token without re-entering
-your password. Only if refresh itself fails do you need to run `login` again.
+This is an unofficial tool for your own account and your own plate. It uses a
+private API that Reviver does not document, which may change without notice
+and may conflict with Reviver's terms of service. Use it at your own risk.

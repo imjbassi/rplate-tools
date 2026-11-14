@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>RPLATE</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='14' width='56' height='36' rx='7' fill='%2314161a'/%3E%3Crect x='11' y='21' width='42' height='22' rx='3' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Login -->
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card" autocomplete="on">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>RPLATE</div>
+      <h1>Sign in with your Reviver account</h1>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Sign in</button>
+      <p class="fine">Your password goes straight to Reviver and is not saved. The session stays on this computer.</p>
+      <p class="error" id="login-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="top">
+      <div class="top-inner">
+        <div class="vehicle">
+          <div class="vehicle-name" id="vehicle-name">&nbsp;</div>
+          <div class="vehicle-sub" id="vehicle-sub">&nbsp;</div>
+        </div>
+        <nav class="tabs" id="tabs" aria-label="Sections">
+          <button data-tab="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+          <button data-tab="customize"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.7 1.6-1.5 0-.9-.6-1.3-.6-2.1 0-.9.8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3zm-5 9.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span>Customize</span></button>
+          <button data-tab="location"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>Location</span></button>
+          <button data-tab="alerts"><svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg><span>Alerts</span></button>
+          <button data-tab="account"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg><span>Account</span></button>
+        </nav>
+        <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.2L13 11h7V4z"/></svg></button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Home -->
+      <section data-panel="home">
+        <div class="plate-card">
+          <div class="plate-frame"><img id="plate-img" alt="What your plate is showing now"><div class="shimmer" id="plate-shimmer"></div></div>
+          <div class="plate-caption" id="plate-caption">&nbsp;</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="stat-label">Battery</div><div class="stat-value" id="s-battery">–</div><div class="meter"><span id="s-battery-bar"></span></div><div class="stat-note" id="s-battery-note"></div></div>
+          <div class="stat"><div class="stat-label">Last sync</div><div class="stat-value" id="s-sync">–</div><div class="stat-note" id="s-sync-note"></div></div>
+          <div class="stat"><div class="stat-label">Plate</div><div class="stat-value" id="s-status">–</div><div class="stat-note" id="s-fw"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><h2>Registration</h2><dl id="reg"></dl></div>
+          <div class="card"><h2>Service plan</h2><dl id="plan"></dl></div>
+          <div class="card"><h2>Insurance</h2><dl id="ins"></dl></div>
+          <div class="card"><h2>Latest alert</h2><div id="latest-alert" class="muted">No alerts.</div></div>
+        </div>
+      </section>
+
+      <!-- Customize -->
+      <section data-panel="customize" hidden>
+        <div class="cz">
+          <div class="cz-preview">
+            <div class="plate-frame"><img id="preview-img" alt="Preview of the selected look"><div class="shimmer" id="preview-shimmer"></div></div>
+            <div class="plate-caption" id="preview-caption">Preview. Your plate changes only when you publish.</div>
+          </div>
+          <div class="cz-controls">
+            <div class="card">
+              <h2>Background</h2>
+              <div class="seg" id="bg-seg" role="radiogroup" aria-label="Background">
+                <button role="radio" data-bg="REVIVER_BLACK"><span class="swatch black"></span>Black</button>
+                <button role="radio" data-bg="REVIVER_WHITE"><span class="swatch white"></span>White</button>
+              </div>
+              <p class="fine" id="bg-note"></p>
+            </div>
+            <div class="card">
+              <div class="row-between"><h2>Banner</h2><span class="fine" id="banner-count"></span></div>
+              <p class="fine" id="banner-note"></p>
+              <input id="banner-search" type="search" placeholder="Search banners" aria-label="Search banners">
+              <div class="chips" id="banner-cats"></div>
+              <div class="banner-list" id="banner-list" role="listbox" aria-label="Banners"></div>
+            </div>
+          </div>
+        </div>
+        <div class="publish-bar" id="publish-bar" hidden>
+          <div class="publish-inner">
+            <div class="changes" id="changes"></div>
+            <button class="btn" id="reset">Reset</button>
+            <button class="btn primary" id="publish">Publish to plate</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Location -->
+      <section data-panel="location" hidden>
+        <div class="card map-card">
+          <div id="map" class="map" hidden></div>
+          <div id="loc-empty" class="empty">
+            <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            <div id="loc-empty-text">Loading location…</div>
+          </div>
+          <div class="loc-meta" id="loc-meta"></div>
+        </div>
+        <div class="card">
+          <div class="row-between"><h2>Trips</h2>
+            <select id="trip-days" aria-label="Time range"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
+          </div>
+          <div class="fine" id="trip-summary"></div>
+          <div id="trip-list" class="list"></div>
+        </div>
+      </section>
+
+      <!-- Alerts -->
+      <section data-panel="alerts" hidden>
+        <div class="card"><h2>Notifications</h2><div id="alerts" class="list"></div></div>
+      </section>
+
+      <!-- Account -->
+      <section data-panel="account" hidden>
+        <div class="grid2">
+          <div class="card"><h2>You</h2><dl id="acct"></dl>
+            <label class="plate-pick" id="plate-pick" hidden>Plate<select id="plate-select"></select></label>
+            <button class="btn" id="logout">Sign out</button>
+          </div>
+          <div class="card"><h2>Plate hardware</h2><dl id="hw"></dl></div>
+        </div>
+        <div class="card">
+          <h2>Done in the official app</h2>
+          <p class="muted">Reporting the car stolen, registration renewal, payments, plate transfer and activation stay in the Reviver app. They involve the DMV, law enforcement or money, so this app leaves them alone.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <h2>Send to your plate?</h2>
+      <div id="confirm-body"></div>
+      <p class="fine">This changes what your real plate displays. It updates the next time the plate syncs, usually within a few minutes.</p>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel">Cancel</button>
+        <button class="btn primary" value="ok" id="confirm-ok">Publish</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
