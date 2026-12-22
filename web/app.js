@@ -181,7 +181,7 @@ async function loadHome() {
     .catch(() => ($("#plate-caption").textContent = "Could not load the plate image."));
   $("#plate-caption").textContent = `On your plate now${p.imageUpdated ? ` · image updated ${ago(p.imageUpdated)}` : ""}`;
 
-  const batt = Number(p.battery);
+  const batt = p.battery == null ? NaN : Number(p.battery);
   $("#s-battery").textContent = Number.isFinite(batt) ? `${batt}%` : "–";
   const bar = $("#s-battery-bar");
   bar.style.width = `${Number.isFinite(batt) ? Math.max(0, Math.min(100, batt)) : 0}%`;

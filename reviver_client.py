@@ -74,8 +74,8 @@ def cmd_summary(r: Reviver, args) -> None:
     print(f"  Temp plate       {veh.get('hasTemporaryLicensePlate')}  expires {when(veh.get('trpExpirationDate'))}")
     print(f"  Background       {cust.get('backgroundColor')}   banner {cust.get('bannerId')}")
     flags = cust.get("customization") or {}
-    print("  Customizable     " + ", ".join(k.replace("Customizable", "")
-                                           for k, v in flags.items() if v is True) or "nothing")
+    print("  Customizable     " + (", ".join(k.replace("Customizable", "")
+                                            for k, v in flags.items() if v is True) or "nothing"))
 
 
 def cmd_status(r: Reviver, args) -> None:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 capture_extract.py -- turn a saved HTTPS capture (HAR) of the Reviver app into
-the endpoint config for reviver_client.py.
+an endpoint summary, for checking the PATHS map in reviver/api.py.
 
 INPUT
   A HAR file exported from your proxy. mitmproxy, Proxyman, and Charles can all
@@ -10,8 +10,9 @@ INPUT
 WHAT IT DOES
   Finds every request to the Reviver backend host, works out which call is the
   login, where the auth token sits in the login response, and how the token is
-  sent on later calls. It prints a ready-to-paste ENDPOINTS / TOKEN_JSON_PATH /
-  AUTH_SCHEME block for reviver_client.py.
+  sent on later calls. It prints an ENDPOINTS / TOKEN_JSON_PATH / AUTH_SCHEME
+  summary block. Nothing reads that block; use it as a reference when updating
+  PATHS in reviver/api.py by hand.
 
 PRIVACY
   Passwords and the auth token are redacted in all output. Response bodies are
@@ -123,7 +124,7 @@ def main():
     ap.add_argument("har", help="Path to a HAR file exported from your proxy.")
     ap.add_argument("--host", default="pr-api.rplate.com", help="Backend host to keep.")
     ap.add_argument("--with-query", action="store_true", help="Keep query strings on GET paths.")
-    ap.add_argument("--out", default=None, help="Also write the paste block to this .py file.")
+    ap.add_argument("--out", default=None, help="Also write the summary block to this .py file.")
     args = ap.parse_args()
 
     try:
@@ -202,15 +203,15 @@ def main():
     if token_path is not None:
         print(f"# token found at JSON path: {tuple(token_path)}")
         if any(isinstance(k, int) for k in token_path):
-            print("#   note: path has a list index; reviver_client._dig walks dict keys only.")
+            print("#   note: path has a list index; TOKEN_JSON_PATH below keeps dict keys only.")
     else:
         print("# WARNING: no auth token found in any response body.")
     if sig_headers:
-        print(f"# NOTE signature-like headers present (handle in _sign): {', '.join(sig_headers)}")
+        print(f"# NOTE signature-like headers present (the client must send these too): {', '.join(sig_headers)}")
     print()
 
-    # ---- paste block ----
-    lines = ["# ---- paste into reviver_client.py ----", "ENDPOINTS = {"]
+    # ---- summary block ----
+    lines = ["# ---- reference for PATHS in reviver/api.py (not read by any script) ----", "ENDPOINTS = {"]
     lines.append(f'    "login": ("POST", "{login_path}"),')
     for name, path in sorted(gets.items()):
         lines.append(f'    "{name}": ("GET", "{path}"),')

@@ -132,15 +132,22 @@ class Reviver:
         except OSError:
             pass
 
+    @classmethod
+    def _write_private(cls, path: Path, data: bytes) -> None:
+        # Create the file owner-only from the start, not readable until a later chmod.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(path, flags, 0o600), "wb") as fh:
+            fh.write(data)
+        cls._private(path)
+
     def _load_or_make_key(self):
         if self.key_file.exists():
             return serialization.load_pem_private_key(self.key_file.read_bytes(), password=None)
         key = ec.generate_private_key(ec.SECP256R1())
         self.key_file.parent.mkdir(parents=True, exist_ok=True)
-        self.key_file.write_bytes(key.private_bytes(
+        self._write_private(self.key_file, key.private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption()))
-        self._private(self.key_file)
         return key
 
     def _read_token(self) -> dict:
@@ -154,8 +161,7 @@ class Reviver:
 
     def _save_token(self, access: str, refresh: str | None) -> None:
         self._token = {"access": access, "refresh": refresh, "saved_at": int(time.time())}
-        self.token_file.write_text(json.dumps(self._token))
-        self._private(self.token_file)
+        self._write_private(self.token_file, json.dumps(self._token).encode())
 
     def _load_cookies(self) -> None:
         try:
@@ -168,8 +174,7 @@ class Reviver:
     def _save_cookies(self) -> None:
         jar = [{"name": c.name, "value": c.value, "domain": c.domain, "path": c.path}
                for c in self.session.cookies]
-        self.cookie_file.write_text(json.dumps(jar))
-        self._private(self.cookie_file)
+        self._write_private(self.cookie_file, json.dumps(jar).encode())
 
     @property
     def logged_in(self) -> bool:

@@ -159,14 +159,20 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(obj).encode(), "application/json")
 
     def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ReviverError("Bad Content-Length.", 400)
         if n > MAX_BODY:
             raise ReviverError("Request too large.", 413)
         raw = self.rfile.read(n) if n else b""
         try:
-            return json.loads(raw or b"{}")
+            body = json.loads(raw or b"{}")
         except ValueError:
             raise ReviverError("Bad JSON.", 400)
+        if not isinstance(body, dict):
+            raise ReviverError("Bad JSON.", 400)
+        return body
 
     def do_GET(self):
         self._dispatch("GET")
@@ -272,11 +278,18 @@ def r_preview(h, q, b):
     _png(h, *R.preview(serial, bg, banner, cur.get("logoId")))
 
 
+def _int(value, name: str) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ReviverError(f"Bad or missing '{name}'.", 400)
+
+
 def r_customize(h, q, b):
     if b.get("confirm") is not True:
         raise ReviverError("Confirmation required.", 400)
     serial = R.find_plate(b.get("serial"))["serial"]
-    banner = int(b["bannerId"]) if b.get("bannerId") is not None else None
+    banner = _int(b["bannerId"], "bannerId") if b.get("bannerId") is not None else None
     h._json(200, R.customize(serial, b.get("background"), banner))
 
 
@@ -290,13 +303,13 @@ def r_location(h, q, b):
 
 
 def r_trips(h, q, b):
-    days = max(1, min(int(q.get("days") or 30), 90))
+    days = max(1, min(_int(q.get("days") or 30, "days"), 90))
     h._json(200, trips(q.get("serial"), days))
 
 
 def r_route(h, q, b):
     p = R.find_plate(q.get("serial"))
-    h._json(200, R.route(p["vehicleId"], int(q["start"]), int(q["end"])) or [])
+    h._json(200, R.route(p["vehicleId"], _int(q.get("start"), "start"), _int(q.get("end"), "end")) or [])
 
 
 ROUTES = {
