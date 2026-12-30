@@ -77,6 +77,43 @@ class NotLoggedIn(ReviverError):
     pass
 
 
+def _https_base(url: str) -> str:
+    """Refuse a non-HTTPS API base: login Basic auth and session tokens must not cross the wire in clear."""
+    u = urlsplit(url)
+    if u.scheme.lower() != "https" or not u.netloc:
+        raise ReviverError(
+            "REVIVER_BASE_URL must be an https:// URL; refusing to send credentials or tokens in cleartext.", 500)
+    return url.rstrip("/")
+
+
+def _json_or_error(resp: requests.Response, message: str):
+    """resp.json() that turns a non-JSON body (an HTML error page, a proxy notice) into ReviverError."""
+    try:
+        return resp.json()
+    except ValueError:
+        raise ReviverError(message, 502)
+
+
+def _id_int(value, label: str) -> int:
+    """A numeric id for a Reviver write. JSON true and 1.5 are not ids."""
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ReviverError(f"{label} must be a number.", 400)
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ReviverError(f"{label} must be a number.", 400)
+
+
+def _optional_id(value):
+    """An id from a server response, or None when it is absent or unusable."""
+    if value is None:
+        return None
+    try:
+        return _id_int(value, "Id")
+    except ReviverError:
+        return None
+
+
 def _b64url(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -111,6 +148,7 @@ class Reviver:
     """One logged-in Reviver account. Safe to share between threads."""
 
     def __init__(self, state_dir: str | os.PathLike = "."):
+        self.base_url = _https_base(BASE_URL)
         d = Path(os.environ.get("REVIVER_STATE_DIR", state_dir))
         self.key_file = Path(os.environ.get("REVIVER_KEY_FILE", d / ".reviver_dpop_key.pem"))
         self.token_file = Path(os.environ.get("REVIVER_TOKEN_FILE", d / ".reviver_token.json"))
@@ -199,7 +237,7 @@ class Reviver:
     def login(self, email: str, password: str) -> None:
         if not email or not password:
             raise ReviverError("Email and password are required.", 400)
-        url = BASE_URL + PATHS["login"]
+        url = self.base_url + PATHS["login"]
         basic = base64.b64encode(f"{email}:{password}".encode()).decode()
         with self._lock:
             self.session.cookies.clear()
@@ -209,7 +247,7 @@ class Reviver:
                 "DPoP": self.dpop_proof("POST", url), "X-Requested-With": "XMLHttpRequest"})
             if not resp.ok:
                 raise ReviverError(_error_text(resp) or "Login failed.", resp.status_code)
-            d = _unwrap(resp.json())
+            d = _unwrap(_json_or_error(resp, "Login got a response from Reviver that was not JSON. Try again."))
             access = d.get("token") or d.get("access")
             if not access:
                 raise ReviverError("Login succeeded but no token came back.", 502)
@@ -222,13 +260,16 @@ class Reviver:
             refresh = self._token.get("refresh")
             if not refresh:
                 raise NotLoggedIn("Session expired. Log in again.", 401)
-            url = BASE_URL + PATHS["refresh"]
+            url = self.base_url + PATHS["refresh"]
             resp = self.session.post(url, json={}, timeout=TIMEOUT, headers={
                 "DPoP": self.dpop_proof("POST", url, refresh),
                 "X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json"})
             if not resp.ok:
                 raise NotLoggedIn("Session expired. Log in again.", 401)
-            d = _unwrap(resp.json())
+            try:
+                d = _unwrap(resp.json())
+            except ValueError:
+                raise NotLoggedIn("Session expired. Log in again.", 401)
             access = d.get("token") or d.get("access")
             if not access:
                 raise NotLoggedIn("Session expired. Log in again.", 401)
@@ -254,7 +295,7 @@ class Reviver:
             if time.time() - self._token.get("saved_at", 0) > REFRESH_AFTER and self._token.get("refresh"):
                 self.refresh()
             access = self._token["access"]
-        url = BASE_URL + path
+        url = self.base_url + path
         headers = {"DPoP": self.dpop_proof(method, url, access),
                    "X-Requested-With": "XMLHttpRequest", "Accept": accept}
         if body is not None:
@@ -273,7 +314,7 @@ class Reviver:
         resp = self._request("GET", path)
         if resp.status_code == 304 or not resp.content:
             return None
-        return _unwrap(resp.json())
+        return _unwrap(_json_or_error(resp, "Reviver returned a response that was not JSON. Try again."))
 
     def get_bytes(self, path: str) -> tuple[bytes, str]:
         resp = self._request("GET", path, accept="image/*,*/*")
@@ -433,20 +474,24 @@ class Reviver:
             if bg != cur.get("backgroundColor") and not flags.get("backgroundCustomizable"):
                 raise ReviverError("Reviver does not allow background changes on this plate right now.", 403)
             body["backgroundColor"] = bg
-        if banner_id is not None and int(banner_id) != cur.get("bannerId"):
-            if not flags.get("bannerCustomizable"):
-                raise ReviverError("Reviver does not allow banner changes on this plate right now.", 403)
-            offered = {b["id"] for items in self.banners(serial).values() for b in items}
-            if int(banner_id) not in offered:
-                raise ReviverError("That banner is not offered for this plate.", 400)
-            body["bannerId"] = int(banner_id)
-        if logo_id is not None and logo_id != cur.get("logoId"):
-            if not flags.get("logoCustomizable"):
-                raise ReviverError("Reviver does not allow logos on this plate right now.", 403)
-            offered = {x["id"] for items in self.logos(serial).values() for x in items}
-            if int(logo_id) not in offered:
-                raise ReviverError("That logo is not offered for this plate.", 400)
-            body["logoId"] = int(logo_id)
+        if banner_id is not None:
+            banner_num = _id_int(banner_id, "Banner")
+            if banner_num != _optional_id(cur.get("bannerId")):
+                if not flags.get("bannerCustomizable"):
+                    raise ReviverError("Reviver does not allow banner changes on this plate right now.", 403)
+                offered = {b["id"] for items in self.banners(serial).values() for b in items}
+                if banner_num not in offered:
+                    raise ReviverError("That banner is not offered for this plate.", 400)
+                body["bannerId"] = banner_num
+        if logo_id is not None:
+            logo_num = _id_int(logo_id, "Logo")
+            if logo_num != _optional_id(cur.get("logoId")):
+                if not flags.get("logoCustomizable"):
+                    raise ReviverError("Reviver does not allow logos on this plate right now.", 403)
+                offered = {x["id"] for items in self.logos(serial).values() for x in items}
+                if logo_num not in offered:
+                    raise ReviverError("That logo is not offered for this plate.", 400)
+                body["logoId"] = logo_num
         return cur, body
 
     def customize(self, serial: str, background: str | None = None,

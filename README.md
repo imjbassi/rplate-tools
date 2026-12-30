@@ -33,18 +33,31 @@ Python 3.10 or newer.
     python3 -m venv .venv && source .venv/bin/activate
     python3 -m pip install -r requirements.txt
 
+The direct dependencies are pinned to exact versions in `requirements.txt`.
+
 ## The web app
 
     python3 app.py
 
 It opens http://localhost:8787 in your browser. Sign in with your Reviver
-email and password. The password goes straight to Reviver and is not saved.
-The session token stays in this folder and refreshes on its own, so you stay
-signed in until you press Sign out.
+email and password. The password goes through this local app to Reviver and is
+not saved by it. The session token stays in this folder and refreshes on its
+own, so you stay signed in until you press Sign out.
 
-**From your phone:** run `python3 app.py --lan` and open the link it prints on
-your phone while it is on the same Wi-Fi. The link carries a one-time passcode.
-Anyone on the network without it gets turned away.
+**From your phone:** run `python3 app.py --lan`. It serves HTTPS on your local
+network with a self-signed certificate it makes in `.rplate-tls/` (gitignored)
+and prints a one-time code in the terminal. On your phone, on the same Wi-Fi,
+open the printed `https://<lan-ip>:8787/` address. Check that the address is
+your computer, accept the certificate warning, and enter the code.
+
+The code is shown in the terminal only, works once, is never put in a URL, and
+expires after 30 minutes. A correct entry sets an `HttpOnly`, `Secure`,
+`SameSite=Strict` session cookie for 12 hours; the session token is random and
+separate from the code. Five wrong codes lock entry for 60 seconds. Restart the
+app for a new code. The certificate covers localhost and the current LAN
+addresses; if your address changes, restart so a new certificate is made, and
+accept the warning again. A self-signed certificate cannot prove this server's
+identity to the browser, so use `--lan` only on a network you trust.
 
 The app runs on your own computer, not on GitHub Pages or any other host.
 Reviver's servers only accept your session from a client that holds your
@@ -128,12 +141,36 @@ what the portal does.
 ## The web app's own safety
 
 - It listens on 127.0.0.1 only, unless you pass `--lan`.
+- With `--lan` it listens on all interfaces over HTTPS (TLS 1.2 or newer) with
+  the generated self-signed certificate, so the Reviver password and session
+  never cross the LAN in plaintext.
 - Requests must carry the local host name, which blocks DNS rebinding, and API
   calls must carry a custom header, which other websites cannot add. In `--lan`
-  mode a passcode cookie is required for everything.
+  mode the page and every asset need a session cookie obtained by the one-time
+  code exchange; the cookie is `HttpOnly`, `Secure` and `SameSite=Strict`.
+- The one-time code is single-use, never stored on disk and never placed in a
+  URL. Five wrong unlock attempts lock entry for 60 seconds, and ten failed
+  sign-ins within five minutes are refused.
+- Leaflet 1.9.4 is served from `web/vendor/leaflet/` rather than a CDN, under a
+  Content-Security-Policy with `script-src 'self'`. Opening the map still makes
+  the browser request map tiles from OpenStreetMap.
 - Publishing needs an explicit confirmation flag in the request, on top of the
   confirm dialog.
 - Nothing from Reviver is inserted into the page as HTML.
+
+## Tests
+
+    python3 -m unittest discover -s tests -v
+
+No Reviver account, network or Bluetooth adapter is needed. The tests cover the
+LAN gate, the single-use code exchange and cookie flags, throttling, certificate
+generation and an HTTPS unlock, the CSP and self-hosted Leaflet, sign-in
+throttling, HTTPS enforcement for `REVIVER_BASE_URL`, non-JSON login responses,
+and numeric id handling. CI runs them on every push and pull request.
+
+`REVIVER_BASE_URL` can point the client at another host, but it must be an
+`https://` URL; the client refuses any other scheme rather than sending
+credentials or tokens in cleartext.
 
 ## Bluetooth inspector
 
@@ -151,6 +188,16 @@ On macOS, give your terminal Bluetooth permission in System Settings > Privacy
 
 `capture_extract.py` pulls endpoints out of a HAR capture with passwords and
 tokens redacted. It is what the endpoint map above was first built from.
+
+## License and third-party notices
+
+Copyright (c) 2026 Jaiveer Bassi.
+
+The project code is licensed under the MIT License (see [LICENSE](LICENSE)).
+Documentation, figures and data are licensed under Creative Commons Attribution
+4.0 International (see [LICENSE-CC-BY-4.0](LICENSE-CC-BY-4.0)). Leaflet 1.9.4
+in `web/vendor/leaflet/` is BSD-2-Clause; its license is in
+`web/vendor/leaflet/LICENSE`.
 
 ## Disclaimer
 

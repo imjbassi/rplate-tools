@@ -389,8 +389,10 @@ function loadLeaflet() {
   if (window.L) return Promise.resolve();
   if (loadLeaflet.p) return loadLeaflet.p;
   loadLeaflet.p = new Promise((resolve, reject) => {
-    document.head.append(h("link", { rel: "stylesheet", href: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" }));
-    const s = h("script", { src: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" });
+    // Leaflet 1.9.4 is served from this app (web/vendor/leaflet, BSD-2-Clause) rather than
+    // a CDN, so the CSP can keep script-src at 'self' and no third party can change the map code.
+    document.head.append(h("link", { rel: "stylesheet", href: "/vendor/leaflet/leaflet.css" }));
+    const s = h("script", { src: "/vendor/leaflet/leaflet.js" });
     s.onload = resolve;
     s.onerror = () => { loadLeaflet.p = null; reject(new Error("Map library failed to load.")); };
     document.head.append(s);

@@ -1,5 +1,7 @@
 __pycache__/
 .venv/
+# generated self-signed TLS certificate and key for --lan
+.rplate-tls/
 # secrets and captured state -- never commit these
 reviver.env
 .reviver_token.json

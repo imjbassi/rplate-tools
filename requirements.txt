@@ -1,4 +1,4 @@
-bleak>=0.21
-requests>=2.31
-PyJWT>=2.8
-cryptography>=42.0
+bleak==3.1.0
+requests==2.34.2
+PyJWT==2.15.1
+cryptography==51.0.1
